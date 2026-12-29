@@ -1,629 +1,197 @@
 import Link from 'next/link'
-import { BookOpen, Check, Eye, Heart, MessageCircle, Users } from 'lucide-react'
-import type { SitePost } from '@/lib/site-connector'
-import { type HomeTimeSection, getPostTaskKey } from '@/lib/task-data'
-import type { TaskKey } from '@/lib/site-config'
-import { SITE_CONFIG } from '@/lib/site-config'
-import { getEditablePostImage, postHref, toPlainText } from '@/editable/cards/PostCards'
+import { taskRoute, type PostView } from '@/editable/cards/post-view'
+import { ListingCard, PortraitCard, PostMeta, SideStory, StoryRow } from '@/editable/cards/MagazineCards'
+import { PostImage } from '@/editable/cards/PostImage'
+import { ArrowPill, ArrowPillLabel } from '@/editable/components/ArrowPill'
+import { SubscribeForm } from '@/editable/components/SubscribeForm'
+import { BrandMark } from '@/editable/shell/BrandMark'
+import { pagesContent } from '@/editable/content/pages.content'
 
-type HomeSectionProps = {
-  primaryTask: TaskKey
-  primaryRoute: string
-  posts: SitePost[]
-  timeSections: HomeTimeSection[]
-}
+const copy = pagesContent.home
 
-/* ─── helpers ─────────────────────────────────────────────────────────────── */
+/* ---- Hero ---- */
+export function HomeHero({ stack, topics }: { stack: PostView[]; topics: Array<{ name: string; href: string }> }) {
+  const [lead, ...behind] = stack
+  // Painted back to front: the lead post sits on top.
+  const layers = [behind[1], behind[0], lead]
+  const blanks = ['bg-[var(--vt-cyan)]', 'bg-[var(--vt-violet)]', 'bg-[var(--vt-lavender)]']
 
-function getExcerpt(post: SitePost | null | undefined, limit = 130) {
-  const content = post?.content && typeof post.content === 'object' ? (post.content as Record<string, unknown>) : {}
-  const raw =
-    (typeof content.description === 'string' && content.description) ||
-    (typeof content.summary === 'string' && content.summary) ||
-    (typeof post?.summary === 'string' && post.summary) ||
-    (typeof content.body === 'string' && content.body) ||
-    (typeof content.excerpt === 'string' && content.excerpt) ||
-    ''
-  const clean = toPlainText(raw)
-  return clean.length > limit ? `${clean.slice(0, limit).trim()}...` : clean
-}
-
-function categoryOf(post: SitePost | null | undefined) {
-  const content = post?.content && typeof post.content === 'object' ? (post.content as Record<string, unknown>) : {}
-  return (typeof content.category === 'string' && content.category) || post?.tags?.[0] || ''
-}
-
-function hashStr(value: string) {
-  let h = 0
-  for (let i = 0; i < value.length; i += 1) h = (h * 31 + value.charCodeAt(i)) >>> 0
-  return h
-}
-
-function stableViewCount(post: SitePost) {
-  return 1 + (hashStr((post.slug || post.title || 'x') + 'v') % 299)
-}
-
-function readTime(post: SitePost) {
-  const words = getExcerpt(post, 10000).split(/\s+/).length
-  return Math.max(1, Math.round(words / 200))
-}
-
-const ALLOWED_TASKS = new Set(['article', 'listing'])
-
-function onlyAllowed(posts: SitePost[]) {
-  return posts.filter((post) => { const key = getPostTaskKey(post); return key && ALLOWED_TASKS.has(key) })
-}
-
-function dedupePosts(posts: SitePost[]) {
-  const seen = new Set<string>()
-  const out: SitePost[] = []
-  for (const post of posts) {
-    const key = post.slug || post.id || post.title
-    if (!key || seen.has(key)) continue
-    seen.add(key)
-    out.push(post)
-  }
-  return out
-}
-
-const CATEGORY_COLORS: Record<string, string> = {
-  technology: 'bg-pink-500',
-  tech: 'bg-pink-500',
-  software: 'bg-purple-500',
-  business: 'bg-orange-500',
-  health: 'bg-blue-500',
-  'health & fitness': 'bg-blue-500',
-  fitness: 'bg-blue-500',
-  travel: 'bg-purple-600',
-  'travel tips': 'bg-purple-600',
-  'real estate': 'bg-green-600',
-  relationship: 'bg-teal-500',
-  'self improvement': 'bg-indigo-500',
-  investing: 'bg-emerald-600',
-  'link popularity': 'bg-cyan-600',
-  pets: 'bg-lime-600',
-}
-const FALLBACK_COLORS = ['bg-pink-500', 'bg-purple-500', 'bg-blue-500', 'bg-green-600', 'bg-orange-500', 'bg-teal-500', 'bg-indigo-500']
-
-function categoryColor(category: string) {
-  const key = category.toLowerCase()
-  return CATEGORY_COLORS[key] || FALLBACK_COLORS[hashStr(key) % FALLBACK_COLORS.length]
-}
-
-const AVATAR_COLORS = ['bg-blue-500', 'bg-purple-500', 'bg-green-500', 'bg-orange-500', 'bg-pink-500', 'bg-teal-500', 'bg-red-500', 'bg-indigo-500']
-
-function AuthorAvatar({ name, size = 'md' }: { name: string; size?: 'xs' | 'sm' | 'md' | 'lg' }) {
-  const initial = (name || 'A').charAt(0).toUpperCase()
-  const color = AVATAR_COLORS[hashStr(name || 'A') % AVATAR_COLORS.length]
-  const cls = { xs: 'h-5 w-5 text-[10px]', sm: 'h-7 w-7 text-xs', md: 'h-8 w-8 text-sm', lg: 'h-14 w-14 text-xl' }
   return (
-    <span className={`${cls[size]} ${color} inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white`}>
-      {initial}
-    </span>
+    <section className="relative overflow-hidden bg-black text-white">
+      <svg className="pointer-events-none absolute inset-0 hidden h-full w-full sm:block" viewBox="0 0 550 370" preserveAspectRatio="none" fill="none" aria-hidden="true">
+        <path d="M10 92C45 78 88 92 112 108c44 28 40 56 18 90s-36 88-14 94 46-3 70-6M368 226c44-5 62 22 92 36s58 10 84 3" stroke="#e4e0f8" strokeOpacity=".75" vectorEffect="non-scaling-stroke" />
+      </svg>
+
+      <div className="relative mx-auto max-w-[1760px] px-4 pb-10 pt-10 sm:pt-14 lg:pb-14">
+        <h1 className="vt-hero-title text-center text-[var(--vt-lavender)]">{copy.hero.title}</h1>
+
+        <div className="vt-stack relative z-10 mx-auto -mt-[5.5vw] aspect-[4/5] w-[min(72vw,20rem)] sm:w-[min(34vw,27rem)] 2xl:-mt-24">
+          {layers.map((view, index) => {
+            const top = index === 2
+            const frame = 'absolute inset-0 block overflow-hidden rounded-2xl'
+            if (!view) {
+              return top ? (
+                <Link key="blank-lead" href={taskRoute('article')} className={`group ${frame} ${blanks[index]}`}>
+                  <span className="absolute inset-0 flex items-center justify-center"><BrandMark className="h-28 w-28" /></span>
+                  <span className="absolute inset-x-0 bottom-10 flex justify-center"><ArrowPillLabel tone="violet">Explore</ArrowPillLabel></span>
+                </Link>
+              ) : <span key={`blank-${index}`} className={`${frame} ${blanks[index]}`} aria-hidden="true" />
+            }
+            return (
+              <Link key={view.key} href={view.href} aria-label={view.title} title={view.title} className={`group ${frame} bg-[var(--vt-mist)]`}>
+                <PostImage src={view.image} alt="" sizes="(min-width:640px) 34vw, 72vw" priority={top} />
+                {top ? <span className="absolute inset-0 flex items-center justify-center"><ArrowPillLabel tone="violet">Explore</ArrowPillLabel></span> : null}
+              </Link>
+            )
+          })}
+        </div>
+
+        <div className="mt-12 flex flex-wrap items-end justify-between gap-8 sm:mt-6 lg:absolute lg:inset-x-8 lg:bottom-12 lg:mt-0">
+          <p className="max-w-[17rem] text-sm leading-6 text-white/80">
+            {copy.hero.description[0]} <Link href={taskRoute('article')} className="font-bold uppercase text-[var(--vt-lime)] hover:underline">{copy.hero.description[1]}</Link> {copy.hero.description[2]}
+          </p>
+          {topics.length ? (
+            <ul className="text-sm font-medium uppercase italic leading-6 text-[var(--vt-lime)] lg:mb-52 lg:mr-10">
+              {topics.map((topic, index) => <li key={topic.href}><Link href={topic.href} className="hover:underline">{topic.name}</Link>{index < topics.length - 1 ? ' /' : ''}</li>)}
+            </ul>
+          ) : null}
+        </div>
+      </div>
+    </section>
   )
 }
 
-/* ─── Hero: dark background + carousel ───────────────────────────────────── */
-export function EditableHomeHero({ primaryTask, primaryRoute, posts, timeSections }: HomeSectionProps) {
-  const pool = dedupePosts(onlyAllowed([...posts, ...timeSections.flatMap((s) => s.posts)]))
-  const carouselPosts = pool.slice(0, 8)
-
+/* ---- Freshly published ---- */
+export function FreshlyPublished({ posts }: { posts: PostView[] }) {
   return (
-    <section className="bg-[#0c0c1a] text-white">
-      {/* Text block */}
-      <div className="mx-auto max-w-[1280px] px-4 pb-6 pt-12 text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-white/80">
-          <span className="h-1.5 w-1.5 rounded-full bg-purple-400" />
-          Top Picks
-        </span>
-
-        <h1 className="mt-4 text-5xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
-          Hand{' '}
-          <span className="text-purple-400">Picked</span>
-        </h1>
-        <p className="mt-3 text-base text-white/70 sm:text-lg">
-          Hand-selected quality content you shouldn&apos;t miss
-        </p>
-        <p className="mt-1 text-sm text-white/45">
-          Get discovered. Make an impact. Join the creators shaping conversations that matter.
-        </p>
-
-        {/* Category pills */}
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
-          {['All Categories', 'Self Improvement', 'Technology', 'Investing', 'Business'].map((cat, i) => (
-            <Link
-              key={cat}
-              href={i === 0 ? primaryRoute : `${primaryRoute}?category=${encodeURIComponent(cat)}`}
-              className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-                i === 0
-                  ? 'border border-white/25 text-white hover:bg-white/10'
-                  : `text-white ${
-                      ['from-purple-600 to-violet-600', 'from-pink-600 to-rose-500', 'from-emerald-600 to-green-500', 'from-orange-500 to-amber-500'][i - 1]
-                    } bg-gradient-to-r`
-              }`}
-            >
-              {cat}
-            </Link>
-          ))}
+    <section aria-labelledby="fresh-title" className="py-16 sm:py-24">
+      <div className="vt-container">
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+          <h2 id="fresh-title" className="vt-title w-min">{copy.fresh.title}</h2>
+          <div>
+            <p className="max-w-[15rem] text-sm font-medium leading-6">{copy.fresh.description}</p>
+            <div className="mt-4"><ArrowPill href={taskRoute('article')}>View all articles</ArrowPill></div>
+          </div>
         </div>
-
-        {/* CTA buttons */}
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/create"
-            className="rounded-full bg-gradient-to-r from-purple-600 to-blue-600 px-7 py-3 text-sm font-bold text-white transition hover:opacity-90"
-          >
-            Start Writing
-          </Link>
-          <Link
-            href={primaryRoute}
-            className="rounded-full border border-white/20 bg-white/10 px-7 py-3 text-sm font-bold text-white transition hover:bg-white/20"
-          >
-            Explore Content
-          </Link>
-        </div>
-      </div>
-
-      {/* Carousel */}
-      <div className="pb-8">
-        {carouselPosts.length > 0 ? (
-          <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6">
-            {carouselPosts.map((post) => {
-              const cat = categoryOf(post)
-              return (
-                <Link
-                  key={post.id || post.slug}
-                  href={postHref(primaryTask, post, primaryRoute)}
-                  className="group flex w-[280px] shrink-0 snap-start flex-col overflow-hidden rounded-xl bg-gray-800 transition hover:bg-gray-700 sm:w-[360px]"
-                >
-                  <div className="relative h-[160px] overflow-hidden">
-                    <img
-                      src={getEditablePostImage(post)}
-                      alt={post.title}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                    {cat && (
-                      <span className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${categoryColor(cat)}`}>
-                        {cat}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col p-4">
-                    <h3 className="line-clamp-2 text-sm font-bold leading-snug text-white group-hover:text-purple-300">
-                      {post.title}
-                    </h3>
-                    <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-white/55">
-                      {getExcerpt(post, 80)}
-                    </p>
-                    <div className="mt-3 flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-xs text-white/50">
-                        <AuthorAvatar name={post.authorName || 'A'} size="xs" />
-                        <span>{post.authorName || 'Author'}</span>
-                        <span>·</span>
-                        <Eye className="h-3 w-3" />
-                        <span>{stableViewCount(post)}</span>
-                      </div>
-                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/70 group-hover:bg-white/20">
-                        Read Post →
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              )
-            })}
+        {posts.length ? (
+          <div className="mt-12 grid gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            {posts.map((view, index) => <PortraitCard key={view.key} view={view} raised={index === 1} sizes="(min-width:1024px) 25vw, (min-width:640px) 50vw, 100vw" />)}
           </div>
         ) : (
-          <div className="flex snap-x gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="flex w-[280px] shrink-0 snap-start flex-col overflow-hidden rounded-xl bg-gray-800 opacity-40 sm:w-[360px]">
-                <div className="h-[160px] bg-gray-700" />
-                <div className="p-4">
-                  <div className="h-4 w-4/5 rounded bg-gray-600" />
-                  <div className="mt-2 h-3 w-2/3 rounded bg-gray-700" />
-                </div>
-              </div>
-            ))}
-          </div>
+          <p className="mt-12 max-w-xl rounded-2xl bg-[var(--vt-mist)] p-8 text-lg leading-8">{copy.fresh.empty}</p>
         )}
-        <div className="mt-4 text-center">
-          <div className="inline-flex items-center gap-1">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <span key={i} className={`rounded-full ${i === 0 ? 'h-2 w-6 bg-white' : 'h-2 w-2 bg-white/30'}`} />
-            ))}
-          </div>
+      </div>
+    </section>
+  )
+}
+
+/* ---- Featured posts ---- */
+export function FeaturedPosts({ posts }: { posts: PostView[] }) {
+  const [lead, ...rest] = posts
+  if (!lead) return null
+  return (
+    <section aria-labelledby="featured-title" className="pb-16 sm:pb-24">
+      <div className="vt-container">
+        <h2 id="featured-title" className="vt-title text-center">{copy.featured.title}</h2>
+        <div className={`mt-10 grid gap-5 ${rest.length ? 'lg:grid-cols-2' : ''}`}>
+          <article className="group relative flex min-h-[30rem] flex-col justify-end overflow-hidden rounded-2xl bg-[var(--vt-violet)] text-white sm:min-h-[38rem]">
+            <svg width="0" height="0" className="absolute" aria-hidden="true">
+              <clipPath id="vt-lead-shape" clipPathUnits="objectBoundingBox">
+                <path d="M0 0H.9C.9 .1 .96 .22 .93 .48C.89 .84 .66 1 .4 1C.22 1 .08 .95 0 .88Z" />
+              </clipPath>
+            </svg>
+            <div className="absolute inset-x-0 top-0 h-[60%] bg-[var(--vt-lavender)] [clip-path:url(#vt-lead-shape)]">
+              <PostImage src={lead.image} alt="" sizes="(min-width:1024px) 50vw, 100vw" className="transition-transform duration-500 group-hover:scale-[1.03]" />
+            </div>
+            <div className="p-6 sm:p-10">
+              <PostMeta view={lead} plain />
+              <h3 className="mt-5 max-w-xl text-2xl font-bold uppercase leading-[1.08] sm:text-4xl">
+                <Link href={lead.href} className="line-clamp-4 after:absolute after:inset-0 after:content-['']">{lead.title}</Link>
+              </h3>
+            </div>
+          </article>
+          {rest.length ? <div className="grid gap-4 lg:auto-rows-fr">{rest.map((view) => <SideStory key={view.key} view={view} />)}</div> : null}
         </div>
       </div>
     </section>
   )
 }
 
-/* ─── Story Rail (removed) ───────────────────────────────────────────────── */
-export function EditableStoryRail(_props: HomeSectionProps) {
-  return null
-}
-
-/* ─── Editor's Pick + Hot Right Now ─────────────────────────────────────── */
-export function EditableMagazineSplit({ primaryTask, primaryRoute, posts, timeSections }: HomeSectionProps) {
-  const all = dedupePosts(onlyAllowed([...posts, ...timeSections.flatMap((s) => s.posts)]))
-  const featured = all[0]
-  const hotList = all.slice(1, 9)
-
+/* ---- Business listings ---- */
+export function HomeListings({ listings }: { listings: PostView[] }) {
+  if (!listings.length) return null
   return (
-    <section className="bg-gray-50 py-12">
-      <div className="mx-auto max-w-[1280px] px-4">
-        {/* Section heading */}
-        <div className="mb-8 text-center">
-          <div className="flex items-center justify-center gap-4">
-            <div className="h-[2px] w-12 bg-[var(--slot4-accent)]" />
-            <h2 className="text-2xl font-extrabold tracking-tight">Editor&apos;s Pick</h2>
-            <div className="h-[2px] w-12 bg-[var(--slot4-accent)]" />
-          </div>
-          <p className="mt-2 text-sm text-gray-500">Outstanding contributions from our authors.</p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_420px]">
-          {/* Featured card */}
-          {featured ? (
-            <article className="overflow-hidden rounded-2xl bg-[#111827] text-white">
-              <div className="relative h-[280px] overflow-hidden">
-                <img
-                  src={getEditablePostImage(featured)}
-                  alt={featured.title}
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-                <span className="absolute left-4 top-4 rounded bg-[var(--slot4-accent)] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white">
-                  Trending
-                </span>
-              </div>
-              <div className="p-6">
-                <div className="flex flex-wrap items-center gap-3 text-sm text-white/55">
-                  <AuthorAvatar name={featured.authorName || 'A'} size="sm" />
-                  <span className="font-medium text-white/80">{featured.authorName || 'Author'}</span>
-                  <span>·</span>
-                  <span>{readTime(featured)} min read</span>
-                </div>
-                <Link href={postHref(primaryTask, featured, primaryRoute)}>
-                  <h2 className="mt-3 text-2xl font-extrabold leading-tight hover:text-purple-300 transition">
-                    {featured.title}
-                  </h2>
-                </Link>
-                <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-white/55">
-                  {getExcerpt(featured, 200)}
-                </p>
-                <div className="mt-5 flex items-center justify-between">
-                  <div className="flex items-center gap-3 text-sm text-white/45">
-                    <span className="flex items-center gap-1"><Heart className="h-4 w-4" />0</span>
-                    <span className="flex items-center gap-1"><MessageCircle className="h-4 w-4" />0</span>
-                  </div>
-                  <Link
-                    href={postHref(primaryTask, featured, primaryRoute)}
-                    className="rounded-full bg-[var(--slot4-accent)] px-5 py-2.5 text-sm font-bold text-white transition hover:brightness-95"
-                  >
-                    Read Full Story
-                  </Link>
-                </div>
-              </div>
-            </article>
-          ) : (
-            <div className="rounded-2xl bg-gray-200 h-[420px] animate-pulse" />
-          )}
-
-          {/* Hot Right Now */}
+    <section aria-labelledby="listings-title" className="py-16 sm:py-24">
+      <div className="vt-container">
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+          <h2 id="listings-title" className="vt-title w-min">{copy.listings.title}</h2>
           <div>
-            <div className="mb-5 flex items-center gap-2">
-              <span className="text-2xl">🔥</span>
-              <h3 className="text-base font-extrabold uppercase tracking-widest text-gray-900">Hot Right Now</h3>
-            </div>
-            <div className="grid gap-3">
-              {hotList.length > 0 ? (
-                hotList.map((post, i) => {
-                  const cat = categoryOf(post)
-                  return (
-                    <article key={post.id || post.slug} className="flex gap-4 rounded-xl bg-gray-100 p-4 transition hover:bg-gray-200">
-                      <span className="shrink-0 w-8 text-3xl font-extrabold leading-none text-gray-300">
-                        {String(i + 1).padStart(2, '0')}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        {cat && (
-                          <span className={`mb-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${categoryColor(cat)}`}>
-                            {cat}
-                          </span>
-                        )}
-                        <Link href={postHref(primaryTask, post, primaryRoute)}>
-                          <h4 className="line-clamp-2 text-sm font-bold leading-snug text-gray-900 hover:text-blue-600">
-                            {post.title}
-                          </h4>
-                        </Link>
-                        <div className="mt-1.5 flex items-center gap-2 text-xs text-gray-500">
-                          <AuthorAvatar name={post.authorName || 'A'} size="xs" />
-                          <span>{post.authorName || 'Author'}</span>
-                          <span>·</span>
-                          <span className="flex items-center gap-0.5"><Heart className="h-3 w-3" />0</span>
-                        </div>
-                      </div>
-                    </article>
-                  )
-                })
-              ) : (
-                <p className="text-sm text-gray-400">No posts yet.</p>
-              )}
-            </div>
+            <p className="max-w-[15rem] text-sm font-medium leading-6">{copy.listings.description}</p>
+            <div className="mt-4"><ArrowPill href={taskRoute('listing')}>View all listings</ArrowPill></div>
           </div>
+        </div>
+        <div className="mt-12 grid gap-x-4 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          {listings.map((view) => <ListingCard key={view.key} view={view} />)}
         </div>
       </div>
     </section>
   )
 }
 
-/* ─── Editor Verified card ───────────────────────────────────────────────── */
-function VerifiedCard({ post, href }: { post: SitePost; href: string }) {
-  const image = getEditablePostImage(post)
-  const cat = categoryOf(post)
+/* ---- More stories ---- */
+export function MoreStories({ posts }: { posts: PostView[] }) {
+  if (!posts.length) return null
   return (
-    <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition hover:shadow-md">
-      <div className="relative aspect-video overflow-hidden">
-        <img src={image} alt={post.title} className="h-full w-full object-cover" loading="lazy" />
-        {cat && (
-          <span className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${categoryColor(cat)}`}>
-            {cat}
-          </span>
-        )}
-      </div>
-      <div className="p-4">
-        <Link href={href}>
-          <h3 className="line-clamp-2 text-base font-bold leading-snug text-gray-900 hover:text-blue-600">
-            {post.title}
-          </h3>
-        </Link>
-        <p className="mt-1.5 line-clamp-2 text-sm text-gray-500">{getExcerpt(post, 100)}</p>
-        <div className="mt-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm text-gray-500">
-            <AuthorAvatar name={post.authorName || 'A'} size="sm" />
-            <span className="font-medium">{post.authorName || 'Author'}</span>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-gray-400">
-            <span className="flex items-center gap-0.5"><Heart className="h-3.5 w-3.5" />0</span>
-            <span className="flex items-center gap-0.5"><MessageCircle className="h-3.5 w-3.5" />0</span>
-          </div>
+    <section aria-labelledby="more-title" className="pb-16 sm:pb-24">
+      <div className="vt-container">
+        <h2 id="more-title" className="vt-title">{copy.more.title}</h2>
+        <div className="mt-10 grid gap-x-8 gap-y-10 md:grid-cols-2 xl:grid-cols-3">
+          {posts.map((view) => <StoryRow key={view.key} view={view} />)}
         </div>
       </div>
-    </article>
+    </section>
   )
 }
 
-/* ─── Latest post list item ──────────────────────────────────────────────── */
-function LatestPostItem({ post, href }: { post: SitePost; href: string }) {
-  const image = getEditablePostImage(post)
-  const cat = categoryOf(post)
+/* ---- Subscribe ---- */
+export function HomeSubscribe({ post }: { post?: PostView }) {
   return (
-    <article className="flex items-start gap-6 border-b border-gray-100 py-5 last:border-0">
-      <div className="min-w-0 flex-1">
-        <Link href={href}>
-          <h3 className="text-[17px] font-bold leading-snug text-gray-900 hover:text-blue-600">
-            {post.title}
-          </h3>
-        </Link>
-        <p className="mt-1.5 line-clamp-2 text-sm text-gray-500">{getExcerpt(post, 150)}</p>
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <AuthorAvatar name={post.authorName || 'A'} size="sm" />
-          <span className="text-sm font-medium text-gray-700">{post.authorName || 'Author'}</span>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-400">
-          {cat && (
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${categoryColor(cat)}`}>
-              {cat}
-            </span>
-          )}
-          <span>{readTime(post)} min read</span>
-          <span className="flex items-center gap-0.5"><Eye className="h-3.5 w-3.5" />{stableViewCount(post)} views</span>
-          <span className="flex items-center gap-0.5"><Heart className="h-3.5 w-3.5" />0</span>
-        </div>
-      </div>
-      <Link href={href} className="shrink-0">
-        <img
-          src={image}
-          alt={post.title}
-          className="h-20 w-32 rounded-xl object-cover sm:h-24 sm:w-40"
-          loading="lazy"
-        />
-      </Link>
-    </article>
-  )
-}
-
-/* ─── Author card ────────────────────────────────────────────────────────── */
-function AuthorCard({ authorName, postCount }: { authorName: string; postCount: number }) {
-  return (
-    <div className="flex flex-col items-center rounded-2xl border border-gray-100 bg-white p-5 text-center transition hover:border-blue-200 hover:shadow-md">
-      <AuthorAvatar name={authorName} size="lg" />
-      <h4 className="mt-3 font-bold text-gray-900">{authorName}</h4>
-      <span className="mt-2 rounded-full bg-blue-50 px-3 py-0.5 text-xs font-semibold text-blue-700">
-        {postCount} article{postCount !== 1 ? 's' : ''}
-      </span>
-      <div className="mt-3">
-        <span className="cursor-default rounded-full border border-gray-300 px-4 py-1.5 text-sm font-medium text-gray-600">
-          View Profile
-        </span>
-      </div>
-    </div>
-  )
-}
-
-/* ─── Editor Verified + Writer CTA + Stats + Authors + Latest Posts ──────── */
-export function EditableTimeCollections({ primaryTask, primaryRoute, posts, timeSections }: HomeSectionProps) {
-  const all = dedupePosts(onlyAllowed([...posts, ...timeSections.flatMap((s) => s.posts)]))
-  const verifiedPosts = all.slice(0, 3)
-  const latestPosts = all.slice(0, 8)
-
-  // Derive unique authors
-  const authorMap = new Map<string, number>()
-  for (const post of all) {
-    const name = post.authorName || 'Anonymous'
-    authorMap.set(name, (authorMap.get(name) || 0) + 1)
-  }
-  const authors = Array.from(authorMap.entries())
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 8)
-
-  return (
-    <>
-      {/* Editor Verified */}
-      <section className="bg-white py-10">
-        <div className="mx-auto max-w-[1280px] px-4">
-          <div className="mb-6 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600">
-                <Check className="h-3.5 w-3.5 text-white" />
-              </span>
-              <h2 className="text-sm font-extrabold uppercase tracking-widest text-gray-900">Editor Verified</h2>
-            </div>
-            <Link href={primaryRoute} className="text-sm font-semibold text-blue-600 hover:underline">
-              View All
-            </Link>
-          </div>
-          {verifiedPosts.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-              {verifiedPosts.map((post) => (
-                <VerifiedCard key={post.id || post.slug} post={post} href={postHref(primaryTask, post, primaryRoute)} />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-gray-400">No posts yet.</p>
-          )}
-        </div>
-      </section>
-
-      {/* Writer Platform CTA */}
-      <section className="bg-white pb-10 pt-6">
-        <div className="mx-auto max-w-[900px] px-4 text-center">
-          <h2 className="text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl lg:text-6xl">
-            Your story{' '}
-            <em className="not-italic font-extrabold text-blue-600" style={{ fontFamily: "'Fraunces', 'Georgia', serif", fontStyle: 'italic' }}>
-              deserves
-            </em>
-            {' '}to be told.
-          </h2>
-          <p className="mt-4 text-base text-gray-500 sm:text-lg">
-            Join 800,000+ writers on {SITE_CONFIG.name} where authentic voices find their audience.
-          </p>
-
-          {/* Gradient divider */}
-          <div className="mx-auto mt-8 h-[3px] w-full max-w-xl rounded-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500" />
-
-          {/* Platform card */}
-          <div className="mx-auto mt-8 max-w-xl overflow-hidden rounded-2xl border border-gray-200 bg-white p-6 text-left shadow-sm">
-            <h3 className="text-center text-xl font-bold text-gray-900">Writer&apos;s Platform</h3>
-            <p className="mt-1 text-center text-sm text-blue-600">Share your expertise with the world</p>
-
-            <div className="mt-5 rounded-xl bg-gray-50 p-4">
-              <div className="flex items-start gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-blue-600">
-                  <BookOpen className="h-4 w-4" />
-                </span>
+    <section aria-labelledby="subscribe-title" className="relative overflow-hidden bg-[var(--vt-lime)] text-black">
+      <div className="vt-container grid gap-12 py-16 sm:py-24 lg:grid-cols-[1.5fr_1fr] lg:gap-8">
+        <div className="min-w-0">
+          <h2 id="subscribe-title" className="vt-title">{copy.subscribe.title}</h2>
+          <SubscribeForm />
+          <ol className="mt-8 max-w-xl">
+            {copy.subscribe.points.map((point, index) => (
+              <li key={point.title} className="group/point grid grid-cols-[2.5rem_1fr] pb-8 last:pb-0">
+                <span className="relative text-sm font-medium after:absolute after:bottom-[-1.25rem] after:left-2 after:top-8 after:w-px after:bg-black/40 group-last/point:after:hidden">{String(index + 1).padStart(2, '0')}</span>
                 <div>
-                  <p className="text-sm italic leading-relaxed text-gray-700">
-                    &ldquo;Publishing on {SITE_CONFIG.name} has exceeded all my expectations. The platform is intuitive, the readers are thoughtful, and I&apos;ve grown so much as a writer here.&rdquo;
-                  </p>
-                  <p className="mt-2 text-sm font-semibold text-blue-600">— Featured Author</p>
+                  <h3 className="text-lg font-bold uppercase leading-tight"><Link href={point.href} className="hover:underline">{point.title}</Link></h3>
+                  <p className="mt-2 text-sm leading-6">{point.body}</p>
                 </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="flex -space-x-2">
-                  {[['S', 'bg-purple-500'], ['J', 'bg-blue-500'], ['E', 'bg-teal-500']].map(([letter, bg]) => (
-                    <span key={letter} className={`flex h-8 w-8 items-center justify-center rounded-full border-2 border-white text-xs font-bold text-white ${bg}`}>
-                      {letter}
-                    </span>
-                  ))}
-                </div>
-                <span className="flex items-center gap-1 text-sm text-gray-600">
-                  <Users className="h-4 w-4" /> 800K+ writers
-                </span>
-              </div>
-              <Link
-                href="/create"
-                className="rounded-xl bg-gray-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-gray-700"
-              >
-                Start Writing
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Stats */}
-      <section className="bg-white pb-12">
-        <div className="mx-auto max-w-[1280px] px-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {[
-              { value: '800K+', label: 'Active Authors' },
-              { value: '2M+', label: 'Monthly Readers' },
-              { value: '1.9M+', label: 'Articles Published' },
-            ].map((stat) => (
-              <div key={stat.label} className="rounded-xl border border-gray-200 p-6 text-center">
-                <p className="text-3xl font-extrabold text-blue-600">{stat.value}</p>
-                <p className="mt-1 text-sm text-gray-500">{stat.label}</p>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
         </div>
-      </section>
-
-      {/* Authors Leading the Way */}
-      {authors.length > 0 && (
-        <section className="bg-gray-50 py-12">
-          <div className="mx-auto max-w-[1280px] px-4">
-            <div className="mb-8 text-center">
-              <h2 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">Authors Leading the Way</h2>
-              <p className="mt-2 text-gray-500">Meet the voices shaping our community</p>
-            </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {authors.map(({ name, count }) => (
-                <AuthorCard key={name} authorName={name} postCount={count} />
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Latest Posts */}
-      <section className="bg-white py-10">
-        <div className="mx-auto max-w-[1280px] px-4">
-          <div className="mb-6 text-center">
-            <h2 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">Latest Posts</h2>
-            <p className="mt-1 text-gray-500">Just published: See what&apos;s new from our writers</p>
-          </div>
-          {latestPosts.length > 0 ? (
-            <>
-              <div className="mx-auto max-w-4xl">
-                {latestPosts.map((post) => (
-                  <LatestPostItem key={post.id || post.slug} post={post} href={postHref(primaryTask, post, primaryRoute)} />
-                ))}
-              </div>
-              <div className="mt-8 text-center">
-                <Link
-                  href={primaryRoute}
-                  className="inline-flex items-center gap-2 rounded-full border border-blue-600 px-7 py-3 text-sm font-semibold text-blue-600 transition hover:bg-blue-50"
-                >
-                  View All Articles →
-                </Link>
-              </div>
-            </>
-          ) : (
-            <p className="text-center text-sm text-gray-400">No posts yet.</p>
-          )}
+        <div className="relative flex flex-col items-center justify-end">
+          <svg viewBox="0 0 250 150" fill="none" className="mb-6 w-full max-w-md lg:absolute lg:-right-8 lg:top-0" aria-hidden="true">
+            <path d="M4 72c60 4 128 4 128-34 0-26-34-30-34-4 0 40 78 28 78 62 0 28-46 22-34-8 14-34 44-14 62-26 24-16 4-54 44-56M22 60 4 72l20 11" stroke="#000" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+          {post ? (
+            <Link href={post.href} className="group relative block aspect-square w-full max-w-lg" aria-label={post.title} title={post.title}>
+              <svg width="0" height="0" className="absolute" aria-hidden="true">
+                <clipPath id="vt-blob" clipPathUnits="objectBoundingBox">
+                  <path d="M.16 .16C.3 .02 .5 .1 .66 .05C.86 -.01 1 .08 .98 .26C.96 .44 1 .56 .98 .76C.96 .96 .8 1 .62 .97C.44 .94 .3 1 .14 .95C-.02 .9 0 .74 .05 .6C.1 .44 .02 .3 .16 .16Z" />
+                </clipPath>
+              </svg>
+              <span className="absolute inset-0 bg-[var(--vt-lavender)] [clip-path:url(#vt-blob)]">
+                <PostImage src={post.image} alt="" sizes="(min-width:1024px) 40vw, 100vw" className="transition-transform duration-500 group-hover:scale-[1.03]" />
+              </span>
+            </Link>
+          ) : <BrandMark className="h-56 w-56 [&_path:first-child]:fill-white" />}
         </div>
-      </section>
-    </>
+      </div>
+    </section>
   )
 }
 
-/* ─── CTA (absorbed into EditableTimeCollections) ───────────────────────── */
-export function EditableHomeCta() {
-  return null
-}

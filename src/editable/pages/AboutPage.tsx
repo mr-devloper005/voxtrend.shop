@@ -1,28 +1,29 @@
-import { SITE_CONFIG } from '@/lib/site-config'
 import { pagesContent } from '@/editable/content/pages.content'
+import { ArrowPill } from '@/editable/components/ArrowPill'
+import { PageHero } from '@/editable/components/PageHero'
 import { EditableSiteShell } from '@/editable/shell/EditableSiteShell'
 
 export default function AboutPage() {
+  const { about } = pagesContent
   return (
     <EditableSiteShell>
-      <main className="px-4 py-14 sm:px-6 lg:px-8">
-        <section className="mx-auto grid max-w-[var(--editable-container)] gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-          <article className="rounded-sm border border-[var(--editable-border)] bg-[var(--slot4-surface-bg)] p-8 lg:p-12">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[var(--slot4-accent)]">{pagesContent.about.badge}</p>
-            <h1 className="editable-display mt-5 text-5xl font-semibold tracking-[-0.02em]">About {SITE_CONFIG.name}</h1>
-            <p className="mt-5 max-w-2xl text-base leading-8 text-[var(--slot4-muted-text)]">{pagesContent.about.description}</p>
-            <div className="mt-8 space-y-4 text-sm leading-8 text-[var(--slot4-muted-text)]">
-              {pagesContent.about.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-            </div>
-          </article>
-          <aside className="space-y-4">
-            {pagesContent.about.values.map((value) => (
-              <div key={value.title} className="rounded-sm border border-[var(--editable-border)] bg-[var(--slot4-panel-bg)] p-6">
-                <h2 className="editable-display text-xl font-semibold">{value.title}</h2>
-                <p className="mt-3 text-sm leading-7 text-[var(--slot4-muted-text)]">{value.description}</p>
+      <main>
+        <PageHero title={about.title} description={about.description} />
+        <section className="vt-container py-14 sm:py-20">
+          <div className="max-w-3xl space-y-6 text-lg leading-8 sm:text-xl sm:leading-9">
+            {about.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+          </div>
+        </section>
+        <section className="bg-[var(--vt-mist)] py-14 sm:py-20">
+          <div className="vt-container grid gap-10 md:grid-cols-3">
+            {about.values.map((value) => (
+              <div key={value.title}>
+                <h2 className="text-2xl font-bold uppercase">{value.title}</h2>
+                <p className="mb-6 mt-3 max-w-xs leading-7">{value.description}</p>
+                <ArrowPill href={value.href}>{value.action}</ArrowPill>
               </div>
             ))}
-          </aside>
+          </div>
         </section>
       </main>
     </EditableSiteShell>
