@@ -1,10 +1,15 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, ArrowUpRight, Bookmark, Building2, Camera, CheckCircle2, Download, ExternalLink, FileText, Globe2, Mail, MapPin, Phone, Tag, UserRound } from 'lucide-react'
+import { ArrowLeft, Bookmark, Camera, CheckCircle2, Download, ExternalLink, FileText, Globe2, Mail, MapPin, Phone, Tag, UserRound } from 'lucide-react'
 import { buildPostMetadata, buildTaskMetadata } from '@/lib/seo'
-import { fetchArticleComments, fetchTaskPostBySlug, fetchTaskPosts } from '@/lib/task-data'
+import { fetchArticleComments, fetchPaginatedTaskPosts, fetchTaskPostBySlug } from '@/lib/task-data'
 import { getTaskConfig, SITE_CONFIG, type TaskKey } from '@/lib/site-config'
 import type { SitePost } from '@/lib/site-connector'
+import { ListingCard, PortraitCard, PostMeta } from '@/editable/cards/MagazineCards'
+import { PostImage } from '@/editable/cards/PostImage'
+import { taskRoute, toPostView } from '@/editable/cards/post-view'
+import { ArrowPill } from '@/editable/components/ArrowPill'
+import { taskPageVoices } from '@/editable/content/task-pages.content'
 import { EditableSiteShell } from '@/editable/shell/EditableSiteShell'
 import { EditableArticleComments } from '@/editable/components/EditableArticleComments'
 import { getTaskTheme, taskThemeStyle } from '@/editable/theme/task-themes'
@@ -23,8 +28,15 @@ export async function EditableTaskDetailRoute({ task, params }: { task: TaskKey;
   const slug = resolved.slug || resolved.username || ''
   const post = await fetchTaskPostBySlug(task, slug)
   if (!post) notFound()
-  const related = (await fetchTaskPosts(task, 7)).filter((item) => item.slug !== post.slug).slice(0, 4)
-  const comments = task === 'article' ? await fetchArticleComments(post.slug, 50) : []
+  const [feed, comments] = await Promise.all([
+    fetchPaginatedTaskPosts(task, { limit: 24 }),
+    task === 'article' ? fetchArticleComments(post.slug, 50) : [],
+  ])
+  const category = getField(post, ['category'])
+  const others = feed.posts.filter((item) => item.slug !== post.slug && item.title !== post.title)
+  const unique = others.filter((item, index) => others.findIndex((other) => other.title === item.title) === index)
+  const inCategory = (item: SitePost) => getField(item, ['category']) === category
+  const related = [...unique.filter(inCategory), ...unique.filter((item) => !inCategory(item))].slice(0, 4)
   return <TaskDetailView task={task} post={post} related={related} comments={comments} />
 }
 
@@ -62,6 +74,9 @@ const escapeHtml = (value: string) => value
   .replace(/'/g, '&#39;')
 
 const safeUrl = (value: string) => /^https?:\/\//i.test(value) ? value : '#'
+
+// Feed websites are sometimes stored without a protocol, which would resolve as a site path.
+const externalUrl = (value: string) => (/^https?:\/\//i.test(value) ? value : `https://${value.replace(/^\/+/, '')}`)
 
 const linkifyMarkdown = (value: string) => value
   .replace(/\[([^\]]+)]\((https?:\/\/[^\s)]+)\)/gi, (_match, label, url) => `<a href="${safeUrl(url)}" target="_blank" rel="nofollow noopener noreferrer">${label}</a>`)
@@ -129,7 +144,7 @@ export function TaskDetailView({ task, post, related, comments = [] }: { task: T
   )
 }
 
-function DetailMeta({ post, category, center = false }: { post: SitePost; category?: string; center?: boolean }) {
+function DetailMeta({ category, center = false }: { category?: string; center?: boolean }) {
   return (
     <div className={`mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 ${center ? 'justify-center' : ''}`}>
       {category ? (
@@ -155,70 +170,86 @@ function Kicker({ task, children }: { task: TaskKey; children: React.ReactNode }
 function BackLink({ task }: { task: TaskKey }) {
   const taskConfig = getTaskConfig(task)
   return (
-    <Link href={taskConfig?.route || '/'} className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--tk-muted)] transition hover:text-[var(--tk-text)]">
-      <ArrowLeft className="h-4 w-4" /> Back to {taskConfig?.label || 'posts'}
+    <Link href={taskConfig?.route || '/'} className="inline-flex items-center gap-1.5 text-sm font-medium opacity-80 transition-opacity hover:opacity-100">
+      <ArrowLeft className="h-4 w-4" /> All {taskPageVoices[task].headline.toLowerCase()}
     </Link>
   )
 }
 
-// ----- Article: a quiet, centred reading column -----
+// ----- Article: black title band, wide picture, one reading column -----
 function ArticleDetail({ post, related, comments }: { post: SitePost; related: SitePost[]; comments: Array<{ id: string; name: string; comment: string; createdAt: string }> }) {
   const images = getImages(post)
+  const view = toPostView(post, 'article')
   return (
     <>
-      <article className="mx-auto max-w-4xl px-6 py-14 sm:py-20">
-        <BackLink task="article" />
-        <p className="mt-10 text-xs font-medium uppercase tracking-[0.28em] text-[var(--tk-accent)]">{categoryOf(post, 'Article')}</p>
-        <h1 className="editable-display mt-5 text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.03em] sm:text-5xl lg:text-[3.4rem]">{post.title}</h1>
-        <div className="mt-6 text-sm text-[var(--tk-muted)]">
-          <span>{SITE_CONFIG.name}</span>
+      <article>
+        <header className="bg-black text-white">
+          <div className={`vt-container pt-8 ${images[0] ? 'pb-40 sm:pb-56' : 'pb-14'}`}>
+            <BackLink task="article" />
+            <h1 className="mt-8 max-w-5xl text-balance text-[clamp(2rem,4.6vw,4.25rem)] font-extrabold uppercase leading-[1.03] text-[var(--vt-lavender)]">{post.title}</h1>
+            <PostMeta view={view} className="mt-7 text-white/85" />
+            {view.author ? <p className="mt-4 text-sm text-white/75">By {view.author}</p> : null}
+          </div>
+        </header>
+        <div className="vt-container">
+          {images[0] ? (
+            <div className="relative -mt-32 aspect-[4/3] overflow-hidden rounded-2xl bg-[var(--vt-mist)] sm:-mt-44 sm:aspect-[16/9]">
+              <PostImage src={images[0]} alt={post.title} sizes="(min-width:1440px) 1376px, 100vw" priority />
+            </div>
+          ) : null}
+          <div className="mx-auto max-w-[44rem] pb-16 pt-6 sm:pb-24">
+            <BodyContent post={post} />
+            <EditableArticleComments slug={post.slug} comments={comments} />
+          </div>
         </div>
-        {images[0] ? <img src={images[0]} alt="" className="mt-10 aspect-[16/9] w-full rounded-[var(--tk-radius)] border border-[var(--tk-line)] object-cover" /> : null}
-        <BodyContent post={post} />
-        <EditableArticleComments slug={post.slug} comments={comments} />
       </article>
       <RelatedStrip task="article" related={related} />
     </>
   )
 }
 
-// ----- Listing: a precise directory record -----
+// ----- Listing: contact details first, description second -----
 function ListingDetail({ post, related }: { post: SitePost; related: SitePost[] }) {
   const images = getImages(post)
-  const logo = images[0]
+  const view = toPostView(post, 'listing')
   const address = getField(post, ['address', 'location', 'city'])
   const phone = getField(post, ['phone', 'telephone', 'mobile'])
   const email = getField(post, ['email'])
   const website = getField(post, ['website', 'url'])
   const mapSrc = mapSrcFor(post)
+  const gallery = Array.from(new Set(images.slice(1))).filter((image) => image !== images[0])
   return (
-    <section className="mx-auto max-w-[var(--editable-container)] px-6 py-14 sm:py-20 lg:px-8">
-      <BackLink task="listing" />
-      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <article className="min-w-0">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
-            <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-[var(--tk-radius)] border border-[var(--tk-line)] bg-[var(--tk-raised)]">
-              {logo ? <img src={logo} alt="" className="h-full w-full object-cover" /> : <Building2 className="h-12 w-12 text-[var(--tk-muted)]" />}
-            </div>
-            <div className="min-w-0">
-              <Kicker task="listing">Business listing</Kicker>
-              <h1 className="editable-display mt-4 text-4xl font-semibold leading-[1.04] tracking-[-0.03em] sm:text-5xl">{post.title}</h1>
-              <DetailMeta post={post} category={getField(post, ['category'])} />
-            </div>
+    <>
+      <header className="bg-black text-white">
+        <div className="vt-container grid items-center gap-8 pb-14 pt-8 md:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="min-w-0">
+            <BackLink task="listing" />
+            <h1 className="vt-title mt-8 max-w-4xl text-balance text-[var(--vt-lavender)]">{post.title}</h1>
+            <PostMeta view={view} className="mt-7 text-white/85" />
           </div>
-          {leadText(post) ? <p className="mt-7 max-w-2xl text-lg leading-8 text-[var(--tk-muted)]">{leadText(post)}</p> : null}
-          <InfoGrid items={[['Location', address, MapPin], ['Phone', phone, Phone], ['Email', email, Mail], ['Website', website, Globe2]]} />
-          <Divider />
-          <BodyContent post={post} />
-          <ImageStrip images={images.slice(1)} label="Showcase" />
-        </article>
-        <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
-          {mapSrc ? <MapBox src={mapSrc} label={address || post.title} /> : null}
-          <ContactAction website={website} phone={phone} email={email} />
-          <RelatedPanel task="listing" post={post} related={related} />
-        </aside>
-      </div>
-    </section>
+          {images[0] ? (
+            <div className="relative h-44 w-full overflow-hidden rounded-2xl bg-white sm:h-56 md:w-80">
+              <PostImage src={images[0]} alt={post.title} sizes="(min-width:768px) 320px, 100vw" contain priority className="p-5" />
+            </div>
+          ) : null}
+        </div>
+      </header>
+      <section className="vt-container py-10 sm:py-16">
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <article className="min-w-0">
+            {leadText(post) ? <p className="max-w-2xl text-lg leading-8">{leadText(post)}</p> : null}
+            <InfoGrid items={[['Address', address, MapPin], ['Phone', phone, Phone], ['Email', email, Mail], ['Website', website, Globe2]]} />
+            <div className="max-w-[44rem]"><BodyContent post={post} /></div>
+            <ImageStrip images={gallery} label="Photos" />
+          </article>
+          <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
+            <ContactAction website={website} phone={phone} email={email} />
+            {mapSrc ? <MapBox src={mapSrc} label={address || post.title} /> : null}
+          </aside>
+        </div>
+      </section>
+      <RelatedStrip task="listing" related={related} />
+    </>
   )
 }
 
@@ -239,7 +270,7 @@ function ClassifiedDetail({ post, related }: { post: SitePost; related: SitePost
           <div className="mt-7 rounded-[var(--tk-radius)] border border-[var(--tk-line)] bg-[var(--tk-surface)] p-7 shadow-[0_22px_60px_rgba(15,23,42,0.08)]">
             <Kicker task="classified">Classified</Kicker>
             <h1 className="editable-display mt-4 text-2xl font-semibold leading-tight tracking-[-0.02em]">{post.title}</h1>
-            <DetailMeta post={post} category={getField(post, ['category'])} />
+            <DetailMeta category={getField(post, ['category'])} />
             <p className="editable-display mt-6 text-4xl font-semibold tracking-[-0.03em] text-[var(--tk-accent)]">{price || 'Open offer'}</p>
             <div className="mt-6 space-y-2.5">
               {condition ? <BadgeLine label="Condition" value={condition} /> : null}
@@ -303,7 +334,7 @@ function BookmarkDetail({ post, related }: { post: SitePost; related: SitePost[]
         <h1 className="editable-display mt-4 text-4xl font-semibold leading-[1.05] tracking-[-0.03em] sm:text-5xl">{post.title}</h1>
         {leadText(post) ? <p className="mt-6 text-lg leading-8 text-[var(--tk-muted)]">{leadText(post)}</p> : null}
         {website ? (
-          <Link href={website} target="_blank" rel="noreferrer" className="mt-8 inline-flex items-center gap-2 rounded-full bg-[var(--tk-accent)] px-5 py-3 text-sm font-semibold text-[var(--tk-on-accent)] transition hover:opacity-90">
+          <Link href={externalUrl(website)} target="_blank" rel="nofollow noopener noreferrer" className="mt-8 inline-flex items-center gap-2 rounded-full bg-[var(--tk-accent)] px-5 py-3 text-sm font-semibold text-[var(--tk-on-accent)] transition hover:opacity-90">
             Open resource <ExternalLink className="h-4 w-4" />
           </Link>
         ) : null}
@@ -373,7 +404,7 @@ function ProfileDetail({ post, related }: { post: SitePost; related: SitePost[] 
               </div>
               <h1 className="editable-display mt-6 text-2xl font-semibold tracking-[-0.02em]">{post.title}</h1>
               {role ? <p className="mt-2 text-xs font-medium uppercase tracking-[0.16em] text-[var(--tk-accent)]">{role}</p> : null}
-              <DetailMeta post={post} center />
+              <DetailMeta center />
               <ContactAction website={website} email={email} bare />
             </div>
           </aside>
@@ -390,10 +421,6 @@ function ProfileDetail({ post, related }: { post: SitePost; related: SitePost[] 
 }
 
 // ----- Shared building blocks -----
-function Divider() {
-  return <div className="my-10 h-px bg-[var(--tk-line)]" />
-}
-
 function BodyContent({ post, compact = false }: { post: SitePost; compact?: boolean }) {
   return (
     <div
@@ -401,6 +428,12 @@ function BodyContent({ post, compact = false }: { post: SitePost; compact?: bool
       dangerouslySetInnerHTML={{ __html: formatPlainText(getBody(post)) }}
     />
   )
+}
+
+function infoLink(label: string, value: string) {
+  const href = label === 'Phone' ? `tel:${value.replace(/[^+\d]/g, '')}` : label === 'Email' ? `mailto:${value}` : label === 'Website' ? externalUrl(value) : ''
+  if (!href) return value
+  return <a href={href} className="hover:underline" {...(label === 'Website' ? { target: '_blank', rel: 'nofollow noopener noreferrer' } : {})}>{value}</a>
 }
 
 function InfoGrid({ items }: { items: Array<[string, string, typeof MapPin]> }) {
@@ -411,7 +444,7 @@ function InfoGrid({ items }: { items: Array<[string, string, typeof MapPin]> }) 
       {visible.map(([label, value, Icon]) => (
         <div key={label} className="rounded-[var(--tk-radius)] border border-[var(--tk-line)] bg-[var(--tk-surface)] p-4">
           <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-[var(--tk-muted)]"><Icon className="h-4 w-4 text-[var(--tk-accent)]" /> {label}</div>
-          <p className="mt-2 break-words text-sm font-medium leading-6">{value}</p>
+          <p className="mt-2 break-words font-medium leading-6">{infoLink(label, value)}</p>
         </div>
       ))}
     </div>
@@ -422,9 +455,9 @@ function ImageStrip({ images, label, large = false }: { images: string[]; label:
   if (!images.length) return null
   return (
     <section className="mt-10">
-      <p className="text-xs font-medium uppercase tracking-[0.2em] text-[var(--tk-muted)]">{label}</p>
+      <h2 className="text-2xl font-bold uppercase">{label}</h2>
       <div className={`mt-4 grid gap-3 ${large ? 'sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'}`}>
-        {images.slice(0, large ? 4 : 8).map((image, index) => <img key={`${image}-${index}`} src={image} alt="" className="aspect-[4/3] rounded-[var(--tk-radius)] border border-[var(--tk-line)] object-cover" />)}
+        {images.slice(0, large ? 4 : 8).map((image, index) => <div key={`${image}-${index}`} className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[var(--tk-raised)]"><PostImage src={image} alt="" sizes="(min-width:640px) 25vw, 50vw" /></div>)}
       </div>
     </section>
   )
@@ -443,7 +476,7 @@ function ContactAction({ website, phone, email, bare = false }: { website?: stri
   if (!website && !phone && !email) return null
   const buttons = (
     <div className={`flex flex-wrap gap-2.5 ${bare ? 'justify-center' : ''}`}>
-      {website ? <Link href={website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[var(--tk-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--tk-on-accent)] transition hover:opacity-90">Website <ExternalLink className="h-4 w-4" /></Link> : null}
+      {website ? <Link href={externalUrl(website)} target="_blank" rel="nofollow noopener noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[var(--tk-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--tk-on-accent)] transition hover:opacity-90">Website <ExternalLink className="h-4 w-4" /></Link> : null}
       {phone ? <a href={`tel:${phone}`} className="inline-flex items-center gap-2 rounded-full border border-[var(--tk-line)] px-4 py-2.5 text-sm font-semibold transition hover:border-[var(--tk-accent)]"><Phone className="h-4 w-4" /> Call</a> : null}
       {email ? <a href={`mailto:${email}`} className="inline-flex items-center gap-2 rounded-full border border-[var(--tk-line)] px-4 py-2.5 text-sm font-semibold transition hover:border-[var(--tk-accent)]"><Mail className="h-4 w-4" /> Email</a> : null}
     </div>
@@ -451,7 +484,7 @@ function ContactAction({ website, phone, email, bare = false }: { website?: stri
   if (bare) return <div className="mt-6">{buttons}</div>
   return (
     <div className="rounded-[var(--tk-radius)] border border-[var(--tk-line)] bg-[var(--tk-surface)] p-6">
-      <p className="text-xs font-medium uppercase tracking-[0.2em] text-[var(--tk-muted)]">Quick actions</p>
+      <h2 className="text-xl font-bold uppercase">Get in touch</h2>
       <div className="mt-4">{buttons}</div>
     </div>
   )
@@ -494,16 +527,18 @@ function RelatedPanel({ task, related }: { task: TaskKey; post: SitePost; relate
 
 function RelatedStrip({ task, related }: { task: TaskKey; related: SitePost[] }) {
   if (!related.length) return null
-  const taskConfig = getTaskConfig(task)
+  const views = related.map((item) => toPostView(item, task))
   return (
-    <section className="border-t border-[var(--tk-line)]">
-      <div className="mx-auto max-w-[var(--editable-container)] px-6 py-14 sm:py-16 lg:px-8">
-        <div className="flex items-center justify-between">
-          <h2 className="editable-display text-2xl font-semibold tracking-[-0.02em]">More {(taskConfig?.label || 'posts').toLowerCase()}</h2>
-          <Link href={taskConfig?.route || '/'} className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--tk-accent)]">View all <ArrowUpRight className="h-4 w-4" /></Link>
+    <section className="bg-[var(--vt-mist)] py-14 sm:py-20">
+      <div className="vt-container">
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+          <h2 className="vt-title">{task === 'article' ? 'Read next' : 'See also'}</h2>
+          <ArrowPill href={taskRoute(task)}>View all {taskPageVoices[task].headline.toLowerCase()}</ArrowPill>
         </div>
-        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {related.map((item) => <RelatedCard key={item.id || item.slug} task={task} post={item} grid />)}
+        <div className="mt-10 grid gap-x-4 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+          {views.map((view) => task === 'listing'
+            ? <ListingCard key={view.key} view={view} />
+            : <PortraitCard key={view.key} view={view} sizes="(min-width:1024px) 25vw, (min-width:640px) 50vw, 100vw" />)}
         </div>
       </div>
     </section>
